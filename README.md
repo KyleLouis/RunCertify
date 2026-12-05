@@ -12,6 +12,7 @@
 - 🎨 **高度可定制**：支持自定义赛事 Logo、底图、签名及排版样式
 - 📦 **批量处理**：支持大量数据的批量导入和证书批量打包下载
 - 💾 **本地化存储**：图片素材自动本地化存储，节省数据库空间
+- 🔑 **统一登录**：管理员使用 Sponsor 戈赛系统账户登录，支持跨系统单点登录和统一退出。
 
 ## 本地运行指南
 
@@ -41,6 +42,11 @@ PORT=3001
 GEMINI_API_KEY=您的_GEMINI_API_KEY
 # 图片本地存储路径配置 (可选，默认为 ./data/images/runcertify)
 IMAGE_SAVE_PATH=./data/images/runcertify
+# 统一登录配置（本地示例，密钥须与 Sponsor 已登记的客户端一致）
+RUNCERTIFY_PUBLIC_ORIGIN=http://localhost:3000
+SPONSOR_AUTH_ORIGIN=http://localhost:5173
+SPONSOR_AUTH_INTERNAL_URL=http://127.0.0.1:3007
+SSO_CLIENT_SECRET=请配置独立客户端密钥
 ```
 
 ### 3. 运行应用
@@ -52,7 +58,9 @@ npm run dev
 
 - 前端地址: `http://localhost:3000`
 - 后端 API 地址: `http://localhost:3001`
-- 默认管理员账号: `13800009999` / 密码: `123456`
+- 管理员账号由 Sponsor 统一管理。点击「管理端入口」可前往统一登录页，登录成功后自动返回完赛证书系统。
+
+本地开发时，先启动 Sponsor 后端及其前端（`npm run dev -- --port 5173`），并将 Sponsor 后端的 `runcertify` 客户端回调地址设为 `http://localhost:3000/api/auth/sso/callback`。两端的客户端密钥应一致。
 
 ## 数据存储说明
 - 数据库文件保存在 `backend/data.db` (SQLite)

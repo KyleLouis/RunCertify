@@ -7,7 +7,7 @@ import Certificate from './components/Certificate';
 import VolunteerCertificate from './components/VolunteerCertificate';
 import { AppView, FinisherData, VolunteerData, CertificateStyle, Language, Orientation, CertificateType } from './types';
 import { generateInspirationalQuote, generateCustomBadge, generateBatchInspirationalQuotes } from './geminiService';
-import { api } from './src/api';
+import { api, ApiError } from './src/api';
 
 const getCreatedAtTimestamp = (createdAt?: string) => {
   if (!createdAt) return 0;
@@ -196,26 +196,11 @@ const HomeView = ({ onSearch, goToLogin, searchError, races }: { onSearch: (name
   );
 };
 
-const LoginView = ({ onLogin, onBack }: { onLogin: (token: string) => void, onBack: () => void }) => {
-  const [account, setAccount] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const { token } = await api.login(account, password);
-      localStorage.setItem('token', token);
-      onLogin(token);
-    } catch {
-      setError('账号或密码错误，请重试');
-    }
-  };
-
+const LoginView = ({ onLogin, onBack, busy, notice }: { onLogin: () => void, onBack: () => void, busy: boolean, notice: string | null }) => {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-900 p-4 sm:p-6 relative overflow-hidden">
       <div className="absolute top-8 left-8">
-        <button onClick={onBack} className="text-white/50 hover:text-white font-black text-xs uppercase tracking-widest flex items-center gap-2">
+        <button onClick={onBack} disabled={busy} className="text-white/50 hover:text-white font-black text-xs uppercase tracking-widest flex items-center gap-2 disabled:opacity-50">
           <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>
           返回首页
         </button>
@@ -225,39 +210,21 @@ const LoginView = ({ onLogin, onBack }: { onLogin: (token: string) => void, onBa
           <div className="w-14 h-14 sm:w-16 sm:h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white shadow-xl mx-auto mb-4 sm:mb-6">
             <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/><circle cx="12" cy="12" r="10"/></svg>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">RunCertify 登录</h1>
-          <p className="text-slate-500 mt-2 font-medium text-sm sm:text-base">赛事管理员管理后台</p>
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">戈赛系统统一登录</h1>
+          <p className="text-slate-500 mt-2 font-medium text-sm sm:text-base">使用赞助鸣谢海报系统的管理员账号登录，完成后返回证书管理后台。</p>
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-4 sm:space-y-6">
-          <div>
-            <label className="text-[10px] sm:text-xs font-black text-slate-400 uppercase block mb-1 sm:mb-2 tracking-widest">账号</label>
-            <input 
-              type="text" 
-              value={account}
-              onChange={e => setAccount(e.target.value)}
-              className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl sm:rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-sm font-bold focus:border-indigo-500 outline-none transition-all"
-              placeholder="请输入手机号"
-            />
-          </div>
-          <div>
-            <label className="text-[10px] sm:text-xs font-black text-slate-400 uppercase block mb-1 sm:mb-2 tracking-widest">密码</label>
-            <input 
-              type="password" 
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              className="w-full bg-slate-50 border-2 border-slate-100 rounded-xl sm:rounded-2xl px-4 py-3 sm:px-5 sm:py-3.5 text-sm font-bold focus:border-indigo-500 outline-none transition-all"
-              placeholder="请输入密码"
-            />
-          </div>
-          {error && <p className="text-red-500 text-xs font-black text-center">{error}</p>}
-          <button 
-            type="submit"
-            className="w-full py-3.5 sm:py-4 bg-indigo-600 text-white rounded-xl sm:rounded-2xl font-black shadow-lg sm:shadow-xl shadow-indigo-100 sm:shadow-indigo-200 hover:bg-indigo-700 active:scale-95 transition-all text-sm sm:text-base"
+        <div className="space-y-4 sm:space-y-6">
+          {notice && <p role="alert" className="text-red-500 text-xs font-black text-center">{notice}</p>}
+          <button
+            type="button"
+            onClick={onLogin}
+            disabled={busy}
+            className="w-full py-3.5 sm:py-4 bg-indigo-600 text-white rounded-xl sm:rounded-2xl font-black shadow-lg sm:shadow-xl shadow-indigo-100 sm:shadow-indigo-200 hover:bg-indigo-700 active:scale-95 transition-all text-sm sm:text-base disabled:opacity-60 disabled:cursor-wait"
           >
-            立即登录
+            {busy ? '正在验证登录状态…' : '前往统一登录'}
           </button>
-        </form>
+        </div>
       </div>
     </div>
   );
@@ -1444,9 +1411,24 @@ const VolunteerEditorView = ({
   );
 };
 
+const SESSION_CHECK_ERROR = '暂时无法验证统一登录状态，请检查网络连接后重试。';
+const SESSION_EXPIRED = '统一登录已失效，请重新登录。';
+
+function isAdminView(view: AppView) {
+  return view !== 'home' && view !== 'login' && view !== 'search_result';
+}
+
 const App: React.FC = () => {
-  const [isAdmin, setIsAdmin] = useState(() => !!localStorage.getItem('token'));
+  const [isAdmin, setIsAdmin] = useState(false);
   const [view, setView] = useState<AppView>('home');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const authBusyRef = useRef(false);
+  const ssoRedirectingRef = useRef(false);
+  const authVersion = useRef(0);
+  const callbackHandled = useRef(false);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const [finishers, setFinishers] = useState<FinisherData[]>([]);
   const [volunteers, setVolunteers] = useState<VolunteerData[]>([]);
   const [selectedFinisher, setSelectedFinisher] = useState<FinisherData>(INITIAL_DATA[0]);
@@ -1457,8 +1439,102 @@ const App: React.FC = () => {
     api.getVolunteers().then(setVolunteers).catch(() => setVolunteers([]));
   };
 
+  const expireSession = () => {
+    authVersion.current++;
+    setIsAdmin(false);
+    if (isAdminView(viewRef.current) || viewRef.current === 'login') {
+      setAuthNotice(SESSION_EXPIRED);
+      setView('login');
+    } else {
+      setAuthNotice(null);
+    }
+  };
+
+  const enterAdmin = async (canStartSso: boolean) => {
+    if (authBusyRef.current) return;
+    authBusyRef.current = true;
+    setAuthBusy(true);
+    setAuthNotice(null);
+    setView('login');
+    const version = ++authVersion.current;
+    let redirecting = false;
+    try {
+      await api.me();
+      if (version !== authVersion.current) return;
+      setIsAdmin(true);
+      fetchAllData();
+      setView('dashboard');
+    } catch (error) {
+      if (version !== authVersion.current) return;
+      setIsAdmin(false);
+      if (error instanceof ApiError && error.status === 401) {
+        if (canStartSso) {
+          redirecting = true;
+          ssoRedirectingRef.current = true;
+          try {
+            api.startSso();
+          } catch {
+            redirecting = false;
+            ssoRedirectingRef.current = false;
+            setAuthNotice('无法进入统一登录，请稍后重试。');
+          }
+        } else {
+          setAuthNotice('统一登录未完成，请重新登录。');
+        }
+      } else {
+        setAuthNotice(SESSION_CHECK_ERROR);
+      }
+    } finally {
+      if (!redirecting) {
+        authBusyRef.current = false;
+        setAuthBusy(false);
+      }
+    }
+  };
+
+  const handleLogout = async () => {
+    if (authBusyRef.current) return;
+    authBusyRef.current = true;
+    authVersion.current++;
+    setAuthBusy(true);
+    setAuthNotice(null);
+    try {
+      await api.logout();
+      setIsAdmin(false);
+      setView('home');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        setIsAdmin(false);
+        setView('home');
+      } else {
+        setAuthNotice('统一退出未完成，请检查网络连接后重试。');
+      }
+    } finally {
+      authBusyRef.current = false;
+      setAuthBusy(false);
+    }
+  };
+
   useEffect(() => {
     fetchAllData();
+    try {
+      localStorage.removeItem('token');
+    } catch {
+      // Some browsers disable local storage.
+    }
+    if (callbackHandled.current) return;
+    callbackHandled.current = true;
+    const url = new URL(window.location.href);
+    const sso = url.searchParams.get('sso');
+    if (sso === null) return;
+    url.searchParams.delete('sso');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    if (sso === '1') {
+      void enterAdmin(false);
+    } else if (sso === 'error') {
+      setAuthNotice('统一登录未完成，请重试。');
+      setView('login');
+    }
   }, []);
   const [style, setStyle] = useState<CertificateStyle>(INITIAL_STYLE);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -1473,7 +1549,73 @@ const App: React.FC = () => {
   useEffect(() => {
     setSelectedIds(new Set<string>());
   }, [view]);
-  
+
+  useEffect(() => {
+    const handler = () => expireSession();
+    window.addEventListener('auth-expired', handler);
+    return () => window.removeEventListener('auth-expired', handler);
+  }, []);
+
+  useEffect(() => {
+    const handleReturnFromSso = (event: PageTransitionEvent) => {
+      // Returning from the login page with the back button can restore this
+      // document from the browser's back-forward cache.
+      if (!event.persisted || !ssoRedirectingRef.current) return;
+      ssoRedirectingRef.current = false;
+      authBusyRef.current = false;
+      setAuthBusy(false);
+      setAuthNotice('统一登录未完成，请重试。');
+    };
+    window.addEventListener('pageshow', handleReturnFromSso);
+    return () => window.removeEventListener('pageshow', handleReturnFromSso);
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active = true;
+    let checking = false;
+    let lastCheck = 0;
+
+    const checkSession = async (force: boolean) => {
+      if (document.visibilityState !== 'visible' || checking || authBusyRef.current) return;
+      if (!force && Date.now() - lastCheck < 1500) return;
+      checking = true;
+      lastCheck = Date.now();
+      const version = authVersion.current;
+      try {
+        await api.me();
+        if (active && version === authVersion.current) {
+          setAuthNotice(previous => previous === SESSION_CHECK_ERROR ? null : previous);
+        }
+      } catch (error) {
+        if (!active || version !== authVersion.current) return;
+        if (error instanceof ApiError && error.status === 401) {
+          expireSession();
+        } else if (isAdminView(viewRef.current)) {
+          setAuthNotice(SESSION_CHECK_ERROR);
+        }
+      } finally {
+        checking = false;
+      }
+    };
+    const handleFocus = () => void checkSession(false);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') void checkSession(true);
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void checkSession(true);
+    };
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('pageshow', handlePageShow);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('pageshow', handlePageShow);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isAdmin]);
+
   const logoInputRef = useRef<HTMLInputElement>(null);
   const themeInputRef = useRef<HTMLInputElement>(null);
   const runnerInputRef = useRef<HTMLInputElement>(null);
@@ -1863,18 +2005,17 @@ const App: React.FC = () => {
     }
   };
 
+  const showLogin = view === 'login' || (!isAdmin && isAdminView(view));
+
   return (
     <div className="min-h-screen flex flex-col">
-      {view !== 'home' && view !== 'login' && view !== 'search_result' && (
-        <Header currentView={view} setView={setView} onLogout={() => { localStorage.removeItem('token'); setIsAdmin(false); setView('home'); }} />
+      {isAdmin && isAdminView(view) && (
+        <Header currentView={view} setView={setView} onLogout={() => void handleLogout()} />
       )}
+      {!showLogin && authNotice && <div role="alert" className="bg-amber-50 border-b border-amber-200 text-amber-900 text-sm font-bold px-4 py-3 text-center">{authNotice}</div>}
       <main className="flex-1 bg-slate-50/50">
-        {view === 'home' && <HomeView onSearch={handleSearch} goToLogin={() => { if (localStorage.getItem('token')) { setIsAdmin(true); fetchAllData(); setView('dashboard'); } else { setView('login'); } }} searchError={searchError} races={uniqueRaces} />}
-        {view === 'login' && <LoginView onLogin={(token) => { 
-          setIsAdmin(true); 
-          fetchAllData();
-          setView('dashboard'); 
-        }} onBack={() => setView('home')} />}
+        {view === 'home' && <HomeView onSearch={handleSearch} goToLogin={() => void enterAdmin(true)} searchError={searchError} races={uniqueRaces} />}
+        {showLogin && <LoginView onLogin={() => void enterAdmin(true)} onBack={() => { setAuthNotice(null); setView('home'); }} busy={authBusy} notice={authNotice} />}
         {view === 'search_result' && (
           <div className="min-h-screen flex flex-col items-center bg-white p-6 sm:p-12">
             <div className="w-full max-w-5xl flex flex-col sm:flex-row justify-between items-center mb-10 gap-6">

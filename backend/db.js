@@ -1,5 +1,4 @@
 const Database = require('better-sqlite3');
-const bcrypt = require('bcryptjs');
 const path = require('path');
 
 const db = new Database(path.join(__dirname, 'data.db'));
@@ -45,13 +44,6 @@ function backfillCreatedAt(table) {
 
 backfillCreatedAt('finishers');
 backfillCreatedAt('volunteers');
-
-// Seed admin
-const admin = db.prepare('SELECT id FROM admins WHERE account = ?').get('13800009999');
-if (!admin) {
-  const hash = bcrypt.hashSync('123456', 10);
-  db.prepare('INSERT INTO admins (account, password) VALUES (?, ?)').run('13800009999', hash);
-}
 
 // Seed finishers
 const finisherCount = db.prepare('SELECT COUNT(*) as c FROM finishers').get();
